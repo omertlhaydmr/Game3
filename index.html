@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>KARALAMA KULESİ // DEFTER SÜRÜMÜ</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --pencil: #2c2c2c;
+    --pencil-light: #555555;
+    --paper: #f8f9f3;
+    --line-blue: #a3c2db;
+    --line-red: #e09f9f;
+  }
+
+  html, body {
+    width: 100vw; 
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background-color: var(--paper);
+    /* Çizgili defter arkaplanı */
+    background-image: 
+      linear-gradient(90deg, transparent 79px, var(--line-red) 79px, var(--line-red) 81px, transparent 81px),
+      linear-gradient(var(--paper) 29px, var(--line-blue) 30px);
+    background-size: 100% 30px;
+    font-family: 'Patrick Hand', cursive;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    color: var(--pencil);
+  }
+
+  #gameCanvas {
+    position: fixed; top: 0; left: 0; width: 100vw; height: 100dvh; display: block;
+  }
+
+  .screen {
+    position: fixed; top: 0; left: 0; width: 100vw; height: 100dvh;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    pointer-events: none; transition: opacity 0.4s ease;
+  }
+  .screen.hidden { opacity: 0; pointer-events: none; }
+  .screen.active { opacity: 1; pointer-events: all; }
+
+  #menuScreen {
+    z-index: 100;
+    background: rgba(248, 249, 243, 0.85);
+  }
+
+  .menu-logo { position: relative; text-align: center; margin-bottom: 8px; width: 90vw; }
+  .menu-logo .logo-sub {
+    font-size: 18px; color: var(--pencil-light);
+    margin-bottom: -10px; letter-spacing: 2px;
+  }
+  .menu-logo .logo-main {
+    font-size: clamp(40px, 12vw, 60px);
+    font-weight: bold; line-height: 1.1; white-space: nowrap;
+    color: var(--pencil);
+    text-shadow: 2px 2px 0px rgba(0,0,0,0.1);
+    transform: rotate(-2deg);
+  }
+  .menu-logo .logo-ver {
+    font-size: 14px; color: var(--pencil-light); margin-top: 4px;
+  }
+
+  .menu-divider {
+    width: 150px; height: 2px; background: var(--pencil);
+    margin: 20px auto; 
+    border-radius: 50%;
+    opacity: 0.5;
+  }
+
+  .best-score-badge {
+    border: 2px solid var(--pencil);
+    border-radius: 2px 255px 3px 25px / 255px 5px 225px 3px;
+    padding: 10px 30px; margin-bottom: 32px; text-align: center;
+    background: rgba(0,0,0,0.02);
+    transform: rotate(1deg);
+  }
+  .best-score-badge .label { font-size: 14px; color: var(--pencil-light); }
+  .best-score-badge .value { font-size: 36px; font-weight: bold; color: var(--pencil); line-height: 1; }
+
+  button {
+    font-family: 'Patrick Hand', cursive;
+    color: var(--pencil);
+    background: transparent;
+    border: 3px solid var(--pencil);
+    border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px; 
+    cursor: pointer;
+    overflow: hidden;
+    transition: transform 0.1s;
+    position: relative;
+  }
+  button::after {
+    content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background: repeating-linear-gradient(45deg, transparent, transparent 5px, rgba(0,0,0,0.05) 5px, rgba(0,0,0,0.05) 10px);
+    z-index: -1;
+  }
+  button:active { transform: scale(0.95); }
+
+  .btn-play {
+    width: min(280px, 80vw); height: 64px;
+    font-size: 28px; font-weight: bold; letter-spacing: 2px;
+    box-shadow: 3px 3px 0px rgba(0,0,0,0.2);
+  }
+
+  .menu-stats { display: flex; gap: 16px; margin-top: 32px; }
+  .stat-item {
+    text-align: center; 
+    border: 2px dashed var(--pencil-light);
+    border-radius: 10px; padding: 12px 16px; min-width: 70px;
+    transform: rotate(-1deg);
+  }
+  .stat-item .s-label { font-size: 14px; color: var(--pencil-light); }
+  .stat-item .s-value { font-size: 22px; font-weight: bold; margin-top: 2px; }
+
+  .menu-footer {
+    position: absolute; bottom: max(24px, env(safe-area-inset-bottom));
+    font-size: 18px; color: var(--pencil-light);
+    animation: pulse-text 2s infinite;
+  }
+
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+    padding: max(16px, env(safe-area-inset-top)) 20px 12px;
+    pointer-events: none; opacity: 0; transition: opacity 0.3s;
+  }
+  #hud.visible { opacity: 1; }
+
+  .hud-score {
+    position: absolute;
+    top: max(60px, calc(env(safe-area-inset-top) + 40px));
+    left: 50%; transform: translateX(-50%);
+    font-size: clamp(60px, 14vw, 80px);
+    font-weight: bold; color: var(--pencil); line-height: 1;
+    text-shadow: 2px 2px 0px rgba(0,0,0,0.1);
+  }
+  .hud-score.pop { animation: score-pop 0.25s ease-out; }
+
+  .hud-right {
+    position: absolute; top: max(24px, env(safe-area-inset-top)); right: 20px; text-align: right; 
+  }
+  .hud-best-label { font-size: 14px; color: var(--pencil-light); }
+  .hud-best-val { font-size: 24px; font-weight: bold; color: var(--pencil); }
+
+  #comboBar {
+    position: fixed; bottom: max(100px, env(safe-area-inset-bottom) + 80px);
+    left: 50%; transform: translateX(-50%); z-index: 50; pointer-events: none;
+    opacity: 0; transition: opacity 0.3s; text-align: center;
+  }
+  #comboBar.visible { opacity: 1; }
+
+  .combo-text {
+    font-size: 20px; font-weight: bold; letter-spacing: 1px;
+    color: var(--pencil); transform: rotate(-2deg);
+  }
+  .combo-dots { display: flex; gap: 6px; justify-content: center; margin-top: 4px; }
+  .combo-dot {
+    width: 10px; height: 10px; border-radius: 50%; 
+    border: 2px solid var(--pencil);
+    background: transparent;
+  }
+  .combo-dot.filled { background: var(--pencil); }
+
+  #tapHint {
+    position: fixed; bottom: max(40px, env(safe-area-inset-bottom) + 20px); left: 50%; transform: translateX(-50%);
+    z-index: 50; pointer-events: none; opacity: 0; transition: opacity 0.4s; text-align: center;
+  }
+  #tapHint.visible { opacity: 1; }
+  .tap-circle {
+    width: 40px; height: 40px; border-radius: 50%; border: 2px dashed var(--pencil-light);
+    margin: 0 auto 8px; animation: tap-ring 1.5s ease-in-out infinite;
+  }
+  .tap-label { font-size: 16px; color: var(--pencil-light); }
+
+  #gameoverScreen {
+    z-index: 100; 
+    background: rgba(248, 249, 243, 0.95); gap: 0;
+  }
+
+  .go-glitch {
+    font-size: clamp(36px, 8vw, 50px); font-weight: bold; color: var(--pencil);
+    text-align: center; margin-bottom: 4px; transform: rotate(-3deg);
+    text-decoration: underline; text-decoration-style: wavy;
+  }
+
+  .go-subtitle { font-size: 16px; color: var(--pencil-light); margin-bottom: 32px; text-align: center; }
+
+  .score-card {
+    border: 3px solid var(--pencil);
+    border-radius: 2px 255px 3px 25px / 255px 5px 225px 3px;
+    padding: 24px 40px; text-align: center; margin-bottom: 12px; width: min(300px, 85vw);
+    background: url('data:image/svg+xml;utf8,<svg width="20" height="20" xmlns="http://www.w3.org/2000/svg"><path d="M0,0 L20,20 M20,0 L0,20" stroke="rgba(0,0,0,0.03)" stroke-width="1"/></svg>');
+  }
+  .score-card .sc-label { font-size: 16px; color: var(--pencil-light); margin-bottom: 4px; }
+  .score-card .sc-val { font-size: clamp(50px, 12vw, 70px); font-weight: bold; line-height: 1; }
+  .score-card .sc-sub { font-size: 18px; margin-top: 4px; font-weight: bold;}
+
+  .new-record {
+    font-size: 18px; font-weight: bold; color: var(--pencil);
+    margin-bottom: 12px; animation: pulse-text 1s ease-in-out infinite; display: none;
+  }
+  .new-record.show { display: block; }
+
+  .score-row { display: flex; gap: 10px; margin-bottom: 32px; width: min(300px, 85vw); }
+  .mini-card {
+    flex: 1; border: 2px solid var(--pencil-light); border-radius: 10px; padding: 10px; text-align: center;
+    transform: rotate(1deg);
+  }
+  .mini-card .mc-label { font-size: 14px; color: var(--pencil-light); }
+  .mini-card .mc-val { font-size: 24px; font-weight: bold; }
+
+  .btn-restart { width: min(280px, 80vw); height: 60px; font-size: 24px; font-weight: bold; margin-bottom: 12px; box-shadow: 3px 3px 0px rgba(0,0,0,0.2); }
+  .btn-menu { width: min(280px, 80vw); height: 48px; font-size: 20px; border-style: dashed; }
+
+  @keyframes pulse-text { 0%,100% { opacity: 0.6; } 50% { opacity: 1; } }
+  @keyframes tap-ring { 0% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.3); opacity: 0.3; } 100% { transform: scale(1); opacity: 1; } }
+  @keyframes score-pop { 0% { transform: translateX(-50%) scale(1.2) rotate(-5deg); } 100% { transform: translateX(-50%) scale(1) rotate(0deg); } }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="hud">
+  <div class="hud-score" id="hudScore">0</div>
+  <div class="hud-right">
+    <div class="hud-best-label">REKOR</div>
+    <div class="hud-best-val" id="hudBest">0</div>
+  </div>
+</div>
+
+<div id="comboBar">
+  <div class="combo-text" id="comboText">COMBO x0</div>
+  <div class="combo-dots" id="comboDots">
+    <div class="combo-dot"></div><div class="combo-dot"></div><div class="combo-dot"></div><div class="combo-dot"></div>
+    <div class="combo-dot"></div><div class="combo-dot"></div><div class="combo-dot"></div><div class="combo-dot"></div>
+  </div>
+</div>
+
+<div id="tapHint">
+  <div class="tap-circle"></div>
+  <div class="tap-label">Tıkla/Dokun</div>
+</div>
+
+<div id="menuScreen" class="screen active">
+  <div class="menu-logo">
+    <div class="logo-sub">KARALAMA KULESİ</div>
+    <div class="logo-main">CYBERSTACK</div>
+    <div class="logo-ver">v2.0 // DEFTER SÜRÜMÜ</div>
+  </div>
+  <div class="menu-divider"></div>
+  <div class="best-score-badge">
+    <div class="label">En İyi Çizim</div>
+    <div class="value" id="menuBest">0</div>
+  </div>
+  <button class="btn-play" id="btnPlay">ÇİZİME BAŞLA</button>
+  <div class="menu-stats">
+    <div class="stat-item">
+      <div class="s-label">Sayfa</div>
+      <div class="s-value" id="statGames">0</div>
+    </div>
+    <div class="stat-item">
+      <div class="s-label">Toplam</div>
+      <div class="s-value" id="statTotal">0</div>
+    </div>
+    <div class="stat-item">
+      <div class="s-label">Ort.</div>
+      <div class="s-value" id="statAvg">0</div>
+    </div>
+  </div>
+  <div class="menu-footer">KALEMİNİ HAZIRLA</div>
+</div>
+
+<div id="gameoverScreen" class="screen hidden">
+  <div class="go-glitch">UÇ KIRILDI!</div>
+  <div class="go-subtitle">Kule Devrildi...</div>
+  <div class="score-card">
+    <div class="sc-label">Skorun</div>
+    <div class="sc-val" id="goScore">0</div>
+    <div class="sc-sub" id="goRank">—</div>
+  </div>
+  <div class="new-record" id="newRecord">★ YENİ REKOR ★</div>
+  <div class="score-row">
+    <div class="mini-card">
+      <div class="mc-label">Rekor</div>
+      <div class="mc-val" id="goBest">0</div>
+    </div>
+    <div class="mini-card">
+      <div class="mc-label">Kombo</div>
+      <div class="mc-val" id="goCombo">0</div>
+    </div>
+    <div class="mini-card">
+      <div class="mc-label">Seviye</div>
+      <div class="mc-val" id="goLevel">1</div>
+    </div>
+  </div>
+  <button class="btn-restart" id="btnRestart">YENİ SAYFA</button>
+  <button class="btn-menu" id="btnMenu">KAPAĞA DÖN</button>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const menuScreen   = document.getElementById('menuScreen');
+const gameoverScreen = document.getElementById('gameoverScreen');
+const hud          = document.getElementById('hud');
+const tapHint      = document.getElementById('tapHint');
+const comboBar     = document.getElementById('comboBar');
+const hudScore     = document.getElementById('hudScore');
+const hudBest      = document.getElementById('hudBest');
+const menuBest     = document.getElementById('menuBest');
+const goScore      = document.getElementById('goScore');
+const goBest       = document.getElementById('goBest');
+const goCombo      = document.getElementById('goCombo');
+const goLevel      = document.getElementById('goLevel');
+const goRank       = document.getElementById('goRank');
+const newRecord    = document.getElementById('newRecord');
+const comboText    = document.getElementById('comboText');
+const comboDots    = document.getElementById('comboDots');
+const statGames    = document.getElementById('statGames');
+const statTotal    = document.getElementById('statTotal');
+const statAvg      = document.getElementById('statAvg');
+
+function loadData() {
+  try { return JSON.parse(localStorage.getItem('csDataDraft') || '{}'); } catch { return {}; }
+}
+function saveData(d) {
+  try { localStorage.setItem('csDataDraft', JSON.stringify(d)); } catch {}
+}
+let saveD = loadData();
+let bestScore   = saveD.best    || 0;
+let totalGames  = saveD.games   || 0;
+let totalScore  = saveD.total   || 0;
+let bestCombo   = saveD.bestCombo || 0;
+
+function persistSave() {
+  saveData({ best: bestScore, games: totalGames, total: totalScore, bestCombo });
+}
+
+const BLOCK_H   = 44;
+const DEPTH_3D  = 20;
+const PERFECT_TOL = 12;
+const MAX_SPEED_ADD = 8;
+
+let state = 'MENU';
+let score = 0, combo = 0, maxCombo = 0;
+let cameraY = 0, targetCameraY = 0;
+let shakeX = 0, shakeY = 0, shakeDecay = 0;
+let blocks = [], debris = [], particles = [], floatingTexts = [];
+let activeBlock = null;
+let lastInputTime = 0;
+let flashAlpha = 0;
+let tapFeedbacks = [];
+let level = 1;
+let blocksSinceLevel = 0;
+
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', () => { resize(); if(state==='PLAYING') initCamera(); });
+resize();
+
+// Ses Motoru
+let audioCtx = null;
+let audioReady = false;
+function initAudio() {
+  if (audioReady) return;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) { audioCtx = new Ctx(); if (audioCtx.state === 'suspended') audioCtx.resume(); audioReady = true; }
+  } catch(e) {}
+}
+
+function playNote(freq, type='sine', dur=0.3, vol=0.08, detune=0, delay=0) {
+  if (!audioReady || !audioCtx) return;
+  try {
+    const osc  = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type; const startTime = audioCtx.currentTime + delay;
+    osc.frequency.setValueAtTime(freq, startTime); osc.detune.value = detune;
+    gain.gain.setValueAtTime(0, startTime); gain.gain.linearRampToValueAtTime(vol, startTime + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, startTime + dur);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(startTime); osc.stop(startTime + dur);
+  } catch(e) {}
+}
+
+function sfxPlace(c) {
+  const base = 200 + c * 30; playNote(base, 'square', 0.15, 0.06, 0, 0); 
+}
+function sfxPerfect(c) {
+  const base = 330 + c * 55; playNote(base, 'square', 0.2, 0.1, 0, 0);
+  playNote(base * 2, 'triangle', 0.15, 0.06, 0, 0.04); 
+}
+function sfxGameOver() {
+  playNote(180, 'sawtooth', 0.5, 0.15, 0, 0); playNote(120, 'sawtooth', 0.7, 0.12, 0, 0.2);
+}
+function sfxStart() {
+  [330, 440, 550, 660].forEach((f, i) => playNote(f, 'triangle', 0.2, 0.08, 0, i * 0.06));
+}
+function sfxLevelUp() {
+  [440, 554, 659, 880].forEach((f, i) => playNote(f, 'square', 0.25, 0.1, 0, i * 0.08));
+}
+
+function initCamera() {
+  const base = blocks[0];
+  targetCameraY = canvas.height * 0.6 - base.y;
+  cameraY = targetCameraY;
+}
+
+function startGame() {
+  initAudio();
+  score = 0; combo = 0; maxCombo = 0; level = 1; blocksSinceLevel = 0;
+  flashAlpha = 0;
+  debris = []; particles = []; floatingTexts = []; tapFeedbacks = [];
+
+  const startW = Math.min(canvas.width * 0.75, 300);
+  const startX = canvas.width / 2 - startW / 2;
+  const startY = canvas.height - 180;
+
+  // Çizim çizgisi ofsetleri
+  blocks = [{ x: startX, y: startY, w: startW, h: BLOCK_H, offset1: Math.random()*4-2, offset2: Math.random()*4-2 }];
+  initCamera();
+
+  state = 'PLAYING';
+  updateHUD(); showHUD(true); showTapHint(true);
+  sfxStart(); spawnBlock();
+}
+
+function spawnBlock() {
+  const prev = blocks[blocks.length - 1];
+  const fromRight = blocks.length % 2 === 0;
+  const newY = prev.y - BLOCK_H;
+  const speed = Math.min(3.5 + score * 0.2, 3.5 + MAX_SPEED_ADD);
+  activeBlock = {
+    x: fromRight ? canvas.width + 10 : -prev.w - 10,
+    y: newY, w: prev.w, h: BLOCK_H,
+    speed, dir: fromRight ? -1 : 1,
+    offset1: Math.random()*4-2, offset2: Math.random()*4-2
+  };
+  targetCameraY = canvas.height * 0.6 - prev.y;
+}
+
+function triggerSlamEffect(isPerfect) {
+  // Blok konulduğunda ufak bir kamera sarsıntısı ekler
+  shakeDecay = isPerfect ? 6 : 3;
+}
+
+function placeBlock() {
+  if (!activeBlock || state !== 'PLAYING') return;
+  showTapHint(false);
+
+  const prev  = blocks[blocks.length - 1];
+  const diff  = activeBlock.x - prev.x;
+  const isPerfect = Math.abs(diff) <= PERFECT_TOL;
+  const overlap = activeBlock.w - Math.abs(diff);
+
+  if (overlap <= 0) {
+    debris.push({...activeBlock, vy: 0, vx: (Math.random()-0.5)*4, rot: 0, rotV: (Math.random()-0.5)*0.1});
+    activeBlock = null; triggerGameOver(); return;
+  }
+
+  if (isPerfect) {
+    activeBlock.x = prev.x;
+    combo++;
+    if (combo > maxCombo) maxCombo = combo;
+    if (combo > bestCombo) bestCombo = combo;
+
+    flashAlpha = 0.5;
+    spawnPerfectBurst(activeBlock); sfxPerfect(combo);
+
+    const label = combo >= 10 ? 'HARİKA ÇİZİM! x' + combo : combo >= 5 ? 'ZİNCİR x' + combo : 'TAM ÜSTÜNE!';
+    addFloatingText(label, canvas.width/2, activeBlock.y - 20, true);
+
+    if (combo % 5 === 0 && activeBlock.w < canvas.width * 0.85) {
+      activeBlock.w = Math.min(activeBlock.w + 18, canvas.width * 0.85);
+      activeBlock.x -= 9; sfxLevelUp();
+      addFloatingText('+SAYFA GENİŞLİĞİ', canvas.width/2, activeBlock.y - 50, false);
+    }
+  } else {
+    combo = 0;
+    const newX = diff > 0 ? activeBlock.x : prev.x;
+    const debX = diff > 0 ? activeBlock.x + overlap : activeBlock.x;
+    const debW = activeBlock.w - overlap;
+
+    debris.push({
+      x: debX, y: activeBlock.y, w: debW, h: BLOCK_H,
+      vy: 0, vx: (diff > 0 ? 2 : -2), rot: 0, rotV: 0.05,
+      offset1: Math.random()*2, offset2: Math.random()*2
+    });
+    spawnDebrisParticles(debX, activeBlock.y, debW);
+    sfxPlace(score);
+    activeBlock.x = newX; activeBlock.w = overlap;
+  }
+
+  blocks.push({...activeBlock});
+  triggerSlamEffect(isPerfect);
+  score++; blocksSinceLevel++;
+
+  if (blocksSinceLevel >= 10) {
+    level++; blocksSinceLevel = 0;
+    addFloatingText('SAYFA ' + level, canvas.width/2, canvas.height/2, true);
+  }
+
+  updateHUD(); spawnBlock();
+}
+
+function triggerGameOver() {
+  state = 'GAMEOVER'; shakeDecay = 20; sfxGameOver();
+  totalGames++; totalScore += score;
+  const isRecord = score > bestScore;
+  if (isRecord) bestScore = score;
+  persistSave();
+  setTimeout(() => showGameOver(isRecord), 700);
+}
+
+function spawnPerfectBurst(b) {
+  const cx = b.x + b.w / 2;
+  for (let i = 0; i < 20; i++) {
+    const angle = (Math.PI * 2 / 20) * i; const speed = 2 + Math.random() * 4;
+    particles.push({
+      x: cx, y: b.y + b.h/2, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 2,
+      life: 1, size: 2 + Math.random()*3
+    });
+  }
+}
+
+function spawnDebrisParticles(x, y, w) {
+  for (let i = 0; i < 10; i++) {
+    particles.push({
+      x: x + Math.random()*w, y: y, vx: (Math.random()-0.5)*6, vy: (Math.random()-0.5)*4 - 2,
+      life: 1, size: 1.5 + Math.random()*2
+    });
+  }
+}
+
+function addFloatingText(text, x, y, big) {
+  floatingTexts.push({ text, x, y: y, life: 1, big });
+}
+
+function addTapFeedback(x, y) {
+  tapFeedbacks.push({ x, y, r: 0, life: 1 });
+}
+
+function showScreen(el, visible) {
+  el.classList.toggle('hidden', !visible); el.classList.toggle('active', visible);
+}
+function showHUD(v) { hud.classList.toggle('visible', v); }
+function showTapHint(v) { tapHint.classList.toggle('visible', v); }
+function showComboBar(v) { comboBar.classList.toggle('visible', v); }
+
+function updateHUD() {
+  hudScore.textContent = score; hudBest.textContent  = bestScore;
+  hudScore.classList.remove('pop'); void hudScore.offsetWidth; hudScore.classList.add('pop');
+  
+  if (combo >= 2) {
+    showComboBar(true); comboText.textContent = combo + 'x COMBO';
+    const dotsCount = Math.min(combo, 8);
+    const dotElements = comboDots.children;
+    for (let i = 0; i < 8; i++) {
+      if (i < dotsCount) dotElements[i].classList.add('filled');
+      else dotElements[i].classList.remove('filled');
+    }
+  } else { showComboBar(false); }
+}
+
+function updateMenuStats() {
+  menuBest.textContent = bestScore; statGames.textContent = totalGames;
+  statTotal.textContent = totalScore; statAvg.textContent = totalGames ? Math.round(totalScore / totalGames) : 0;
+  hudBest.textContent = bestScore;
+}
+
+function showGameOver(isRecord) {
+  const ranks = [ [100, 'PICASSO'], [60, 'RESSAM'], [35, 'ÇİZER'], [20, 'KARALAMACI'], [10, 'AMATÖR'], [0, 'ÇIRAK'] ];
+  const rank = ranks.find(r => score >= r[0]); goRank.textContent = rank ? rank[1] : 'ÇIRAK';
+  goScore.textContent = score; goBest.textContent  = bestScore;
+  goCombo.textContent = maxCombo; goLevel.textContent = level;
+  newRecord.classList.toggle('show', isRecord);
+  updateMenuStats(); showHUD(false); showComboBar(false); showTapHint(false); showScreen(gameoverScreen, true);
+}
+
+// Sert/Katı Karakalem Tarzı Blok Çizimi
+function draw3DBlock(b, alpha=1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  const cx = b.x + b.w / 2;
+  const cy = b.y + b.h; 
+
+  ctx.translate(cx, cy);
+  ctx.translate(-cx, -cy);
+
+  const off1 = b.offset1 || 0;
+  const off2 = b.offset2 || 0;
+
+  // Ana Kontür Rengi
+  ctx.strokeStyle = `rgba(40, 40, 40, ${alpha})`;
+  ctx.lineWidth = 2.5;
+
+  // Üst Yüzey
+  ctx.fillStyle = `rgba(240, 240, 240, ${alpha})`;
+  ctx.beginPath();
+  ctx.moveTo(b.x + off1, b.y + off2); 
+  ctx.lineTo(b.x + DEPTH_3D + off2, b.y - DEPTH_3D - off1);
+  ctx.lineTo(b.x + b.w + DEPTH_3D - off1, b.y - DEPTH_3D + off2); 
+  ctx.lineTo(b.x + b.w - off2, b.y - off1);
+  ctx.closePath(); 
+  ctx.fill(); ctx.stroke();
+
+  // Sağ Yüzey
+  ctx.fillStyle = `rgba(180, 180, 180, ${alpha})`;
+  ctx.beginPath();
+  ctx.moveTo(b.x + b.w - off2, b.y - off1); 
+  ctx.lineTo(b.x + b.w + DEPTH_3D - off1, b.y - DEPTH_3D + off2);
+  ctx.lineTo(b.x + b.w + DEPTH_3D + off1, b.y + b.h - DEPTH_3D - off2); 
+  ctx.lineTo(b.x + b.w + off2, b.y + b.h + off1);
+  ctx.closePath(); 
+  ctx.fill(); ctx.stroke();
+
+  // Sağ yüzey tarama çizgileri
+  ctx.beginPath();
+  ctx.lineWidth = 1;
+  for (let i = 0; i < b.h; i += 6) {
+    ctx.moveTo(b.x + b.w + 2, b.y + i);
+    ctx.lineTo(b.x + b.w + DEPTH_3D - 2, b.y - DEPTH_3D + i + 2);
+  }
+  ctx.stroke();
+
+  // Ön Yüzey 
+  ctx.lineWidth = 2.5;
+  ctx.fillStyle = `rgba(250, 250, 250, ${alpha})`;
+  ctx.beginPath();
+  ctx.rect(b.x, b.y, b.w, b.h);
+  ctx.fill(); ctx.stroke();
+
+  // Ön yüzeyde rastgele karalama/eskiz detayı
+  ctx.beginPath();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = `rgba(60, 60, 60, ${alpha * 0.4})`;
+  ctx.moveTo(b.x + 5, b.y + 10);
+  ctx.lineTo(b.x + b.w - 10, b.y + b.h - 10);
+  ctx.moveTo(b.x + 10, b.y + b.h - 5);
+  ctx.lineTo(b.x + b.w - 5, b.y + 5);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawFlash() {
+  if (flashAlpha > 0) {
+    ctx.globalAlpha = flashAlpha; 
+    ctx.fillStyle = '#ffffff'; 
+    ctx.fillRect(0, 0, canvas.width, canvas.height); 
+    ctx.globalAlpha = 1;
+    flashAlpha -= 0.02; if (flashAlpha < 0) flashAlpha = 0;
+  }
+}
+
+let lastTime = 0;
+function loop(ts) {
+  requestAnimationFrame(loop);
+  const dt = Math.min((ts - lastTime) / 16.67, 3); lastTime = ts;
+  
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  
+  ctx.save();
+  cameraY += (targetCameraY - cameraY) * 0.1;
+
+  let sx = 0, sy = 0;
+  if (shakeDecay > 0) {
+    sx = (Math.random()-0.5) * shakeDecay * 0.9; sy = (Math.random()-0.5) * shakeDecay * 0.9;
+    shakeDecay -= 1.2 * dt; if (shakeDecay < 0) shakeDecay = 0;
+  }
+  ctx.translate(sx, cameraY + sy);
+
+  blocks.forEach(b => draw3DBlock(b));
+
+  if (activeBlock && state === 'PLAYING') {
+    activeBlock.x += activeBlock.speed * activeBlock.dir * dt;
+    if (activeBlock.x > canvas.width - activeBlock.w && activeBlock.dir === 1) {
+      activeBlock.dir = -1;
+    } else if (activeBlock.x < 0 && activeBlock.dir === -1) {
+      activeBlock.dir = 1;
+    }
+
+    draw3DBlock(activeBlock);
+
+    // Karalama izi
+    const prev = blocks[blocks.length-1];
+    ctx.fillStyle = `rgba(0,0,0,0.1)`;
+    const sx2 = Math.max(activeBlock.x, prev.x); const ex2 = Math.min(activeBlock.x + activeBlock.w, prev.x + prev.w);
+    if (ex2 > sx2) {
+      ctx.beginPath();
+      ctx.setLineDash([5, 5]);
+      ctx.moveTo(sx2, prev.y);
+      ctx.lineTo(ex2, prev.y);
+      ctx.strokeStyle = '#555';
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  for (let i = debris.length - 1; i >= 0; i--) {
+    const d = debris[i]; ctx.save();
+    const cx = d.x + d.w/2; const cy = d.y + d.h/2;
+    ctx.translate(cx, cy); ctx.rotate(d.rot || 0); ctx.translate(-cx, -cy);
+    draw3DBlock(d, Math.max(0, 1 - (d.y - (canvas.height - cameraY - canvas.height*0.5)) / 300));
+    ctx.restore();
+    d.y += d.vy * dt; d.vy += 1.5 * dt; d.x += (d.vx||0) * dt; d.rot = (d.rot||0) + (d.rotV||0) * dt;
+    if (d.y > canvas.height - cameraY + 400) debris.splice(i, 1);
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i]; 
+    ctx.fillStyle = `rgba(40, 40, 40, ${p.life})`;
+    ctx.fillRect(p.x, p.y, p.size, p.size);
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 0.15 * dt; p.life -= 0.025 * dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  for (let i = floatingTexts.length - 1; i >= 0; i--) {
+    const ft = floatingTexts[i]; 
+    ctx.font = ft.big ? 'bold 30px "Patrick Hand"' : 'bold 20px "Patrick Hand"';
+    ctx.textAlign = 'center'; 
+    ctx.fillStyle = `rgba(30, 30, 30, ${ft.life})`;
+    ctx.fillText(ft.text, ft.x, ft.y);
+    ft.y -= 1.2 * dt; ft.life -= 0.018 * dt;
+    if (ft.life <= 0) floatingTexts.splice(i, 1);
+  }
+
+  ctx.restore();
+  drawFlash();
+
+  for (let i = tapFeedbacks.length - 1; i >= 0; i--) {
+    const tf = tapFeedbacks[i]; ctx.beginPath();
+    ctx.arc(tf.x, tf.y, tf.r, 0, Math.PI*2);
+    ctx.strokeStyle = `rgba(80, 80, 80, ${tf.life * 0.7})`; 
+    ctx.lineWidth = 2; 
+    ctx.setLineDash([4, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    tf.r += 4 * dt; tf.life -= 0.06 * dt;
+    if (tf.life <= 0) tapFeedbacks.splice(i, 1);
+  }
+}
+
+function handleInput(e) {
+  if (e.target.closest && e.target.closest('button')) return;
+  if (e && e.cancelable) e.preventDefault();
+  const now = Date.now();
+  if (now - lastInputTime < 180) return;
+  lastInputTime = now;
+
+  let cx = canvas.width/2, cy = canvas.height/2;
+  if (e.touches && e.touches.length > 0) { cx = e.touches[0].clientX; cy = e.touches[0].clientY; } 
+  else if (e.clientX) { cx = e.clientX; cy = e.clientY; }
+  addTapFeedback(cx, cy);
+
+  if (state === 'PLAYING') { placeBlock(); showTapHint(false); }
+}
+
+window.addEventListener('touchstart', handleInput, { passive: false });
+window.addEventListener('mousedown', handleInput);
+window.addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter') handleInput(e); });
+
+document.getElementById('btnPlay').addEventListener('click', e => {
+  e.stopPropagation(); initAudio(); showScreen(menuScreen, false); startGame();
+});
+document.getElementById('btnRestart').addEventListener('click', e => {
+  e.stopPropagation(); initAudio(); showScreen(gameoverScreen, false); startGame();
+});
+document.getElementById('btnMenu').addEventListener('click', e => {
+  e.stopPropagation(); showScreen(gameoverScreen, false); state = 'MENU'; updateMenuStats(); showScreen(menuScreen, true);
+});
+
+updateMenuStats();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
